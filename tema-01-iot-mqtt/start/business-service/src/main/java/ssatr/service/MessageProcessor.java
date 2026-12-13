@@ -27,12 +27,29 @@ public class MessageProcessor implements Runnable {
 
     @Override
     public void run() {
-        // TODO 4: într-o buclă:
-        //   - preluați un mesaj: inbox.take()
-        //   - salvați mesajul în fișierul CSV: storage.append(kind, mesaj)
-        //     (CsvStorage este gata implementată)
-        //   - actualizați dashboard-ul, în funcție de kind
-        //   - alarmele și confirmările se afișează imediat în consolă
-        //   - un mesaj greșit (format invalid) nu trebuie să oprească thread-ul
+        try {
+            while (true) {
+                String mesaj = inbox.take();
+                storage.append(kind, mesaj);
+
+                try {
+                    String[] campuri = mesaj.split(";");
+                    String deviceId = campuri[0];
+
+                    if (kind.equals("telemetry")) {
+                        dashboard.updateTemperature(deviceId, Double.parseDouble(campuri[2]));
+                    } else if (kind.equals("alarm")) {
+                        dashboard.addAlarm(deviceId);
+                        System.out.println("!!! ALARMA: " + mesaj);
+                    } else {
+                        System.out.println(">>> " + mesaj);
+                    }
+                } catch (Exception e) {
+                    System.out.println("Mesaj invalid: " + mesaj);
+                }
+            }
+        } catch (InterruptedException e) {
+            System.out.println("Procesare " + kind + " oprita");
+        }
     }
 }

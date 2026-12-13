@@ -37,14 +37,43 @@ public class AperiodicCommandTask implements Runnable {
 
     @Override
     public void run() {
-        // TODO 3: implementați taskul aperiodic:
-        //   - preluați comenzile din coadă: commands.take()
-        //   - separați numele comenzii de parametru: command.split(" ")
-        //   - executați comanda (periodic.setPeriodMs(...), sensor.reset() etc.)
-        //   - publicați confirmarea pe Config.statusTopic(deviceId)
-        //   - o comandă necunoscută sau un parametru invalid nu trebuie să
-        //     oprească taskul: publicați "ERROR <motiv>"
-        //
-        // Vezi exemplul exemple/01-taskuri/.../AperiodicTaskExample.java
+        try {
+            while (true) {
+                String command = commands.take();
+                String[] parti = command.split(" ");
+                String raspuns;
+
+                try {
+                    if (parti[0].equals("SET_INTERVAL")) {
+                        long ms = Long.parseLong(parti[1]);
+                        if (ms > 0) {
+                            periodic.setPeriodMs(ms);
+                            raspuns = "OK SET_INTERVAL " + ms;
+                        } else {
+                            raspuns = "ERROR intervalul trebuie sa fie pozitiv";
+                        }
+                    } else if (parti[0].equals("SET_THRESHOLD")) {
+                        double prag = Double.parseDouble(parti[1]);
+                        periodic.setThreshold(prag);
+                        raspuns = "OK SET_THRESHOLD " + prag;
+                    } else if (parti[0].equals("RESET")) {
+                        sensor.reset();
+                        raspuns = "OK RESET";
+                    } else if (parti[0].equals("STATUS")) {
+                        raspuns = "OK STATUS interval=" + periodic.getPeriodMs() + " prag=" + periodic.getThreshold();
+                    } else {
+                        raspuns = "ERROR comanda necunoscuta: " + command;
+                    }
+                } catch (Exception e) {
+                    raspuns = "ERROR comanda invalida: " + command;
+                }
+
+                String mesaj = deviceId + ";" + System.currentTimeMillis() + ";" + raspuns;
+                mqtt.publish(Config.statusTopic(deviceId), mesaj);
+                System.out.println("[aperiodic] " + mesaj);
+            }
+        } catch (InterruptedException e) {
+            System.out.println("[aperiodic] oprit");
+        }
     }
 }

@@ -1,5 +1,6 @@
 package ssatr.device;
 
+import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 
 /**
@@ -31,22 +32,28 @@ public class PeriodicTelemetryTask implements Runnable {
 
     @Override
     public void run() {
-        // TODO 1: implementați bucla taskului periodic. Fiecare job:
-        //   - citiți temperatura: sensor.read()
-        //   - publicați pe Config.telemetryTopic(deviceId) mesajul "deviceId;timestamp;temperatura"
-        //     (timestamp = System.currentTimeMillis(); temperatura cu punct zecimal,
-        //      de ex. String.format(Locale.US, "%.2f", t), ca să poată fi citită
-        //      cu Double.parseDouble în business-service)
-        //   - dacă temperatura > threshold, puneți valoarea în coada alarmEvents
-        //
-        // Folosiți așteptare absolută, nu relativă: Thread.sleep(periodMs) după
-        // fiecare job duce la derivă (perioada reală devine T + C + întârzieri).
-        // Calculați eliberarea următorului job pe grilă (next = next + periodMs)
-        // și așteptați doar cât a mai rămas până la ea. Pentru grilă folosiți
-        // un timp monoton: System.nanoTime().
-        //
-        // periodMs se poate schimba în timpul rulării (comanda SET_INTERVAL),
-        // deci citiți-l la fiecare job.
+        long next = System.nanoTime();
+
+        try {
+            while (true) {
+                double t = sensor.read();
+                String mesaj = deviceId + ";" + System.currentTimeMillis() + ";" + String.format(Locale.US, "%.2f", t);
+                mqtt.publish(Config.telemetryTopic(deviceId), mesaj);
+                System.out.println("[periodic] " + mesaj);
+
+                if (t > threshold) {
+                    alarmEvents.put(t);
+                }
+
+                next = next + periodMs * 1000000;
+                long ramas = (next - System.nanoTime()) / 1000000;
+                if (ramas > 0) {
+                    Thread.sleep(ramas);
+                }
+            }
+        } catch (InterruptedException e) {
+            System.out.println("[periodic] oprit");
+        }
     }
 
     public void setPeriodMs(long periodMs) {
